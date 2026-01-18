@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comic Panel Layout Creator</title>
+    <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        #error-container {
+            color: orange;
+            font-size: 16px;
+            margin: 12px;
+            min-height: 120px;
+            overflow-y: auto;
+            border: 1px solid orange;
+            padding: 10px;
+            border-radius: 8px;
+            background-color: #ff96000d;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="artifact_react"></div>
+    <div id="error-container"></div>
+    <script type="text/babel">
+        try {
+            function App() {
+              const [images, setImages] = React.useState([]);
+              const [layout, setLayout] = React.useState('grid');
+              const [columns, setColumns] = React.useState(2);
+
+              // Ensure html2canvas is loaded
+              React.useEffect(() => {
+                if (typeof window.html2canvas === 'undefined') {
+                  const script = document.createElement('script');
+                  script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+                  script.async = true;
+                  document.head.appendChild(script);
+                }
+              }, []);
+
+              const handleImageUpload = (e) => {
+                const files = Array.from(e.target.files);
+                const newImages = files.map(file => ({
+                  id: Date.now() + Math.random(),
+                  url: URL.createObjectURL(file),
+                  captions: [{
+                    id: Date.now() + Math.random(),
+                    text: '',
+                    style: 'narration',
+                    position: 'bottom-center'
+                  }],
+                  colSpan: 1,
+                  rowSpan: 1
+                }));
+                setImages([...images, ...newImages]);
+              };
+
+              const removeImage = (id) => {
+                setImages(images.filter(img => img.id !== id));
+              };
+
+              const addCaption = (imageId) => {
+                setImages(images.map(img => {
+                  if (img.id === imageId) {
+                    const newCaption = {
+                      id: Date.now() + Math.random(),
+                      text: '',
+                      style: 'narration',
+                      position: 'bottom-center'
+                    };
+                    return { ...img, captions: [...img.captions, newCaption] };
+                  }
+                  return img;
+                }));
+              };
+
+              const removeCaption = (imageId, captionId) => {
+                setImages(images.map(img => {
+                  if (img.id === imageId) {
+                    return { ...img, captions: img.captions.filter(cap => cap.id !== captionId) };
+                  }
+                  return img;
+                }));
+              };
+
+              const updateCaption = (imageId, captionId, field, value) => {
+                setImages(images.map(img => {
+                  if (img.id === imageId) {
+                    return {
+                      ...img,
+                      captions: img.captions.map(cap =>
+                        cap.id === captionId ? { ...cap, [field]: value } : cap
+                      )
+                    };
+                  }
+                  return img;
+                }));
+              };
+
+              const updateSpan = (id, spanType, value) => {
+                setImages(images.map(img => 
+                  img.id === id ? { ...img, [spanType]: parseInt(value) } : img
+                ));
+              };
+
+              const getAvailablePositions = (imageId, currentCaptionId) => {
+                const img = images.find(i => i.id === imageId);
+                if (!img) return [];
+
+                const usedPositions = img.captions
+                  .filter(cap => cap.id !== currentCaptionId)
+                  .map(cap => cap.position);
+
+                const allPositions = [
+                  'top-left', 'top-center', 'top-right',
+                  'middle-left', 'middle-center', 'middle-right',
+                  'bottom-left', 'bottom-center', 'bottom-right'
+                ];
+
+                return allPositions.filter(pos => !usedPositions.includes(pos));
+              };
+
+              const moveImage = (id, direction) => {
+                const index = images.findIndex(img => img.id === id);
+                if (direction === 'up' && index > 0) {
+                  const newImages = [...images];
+                  [newImages[index], newImages[index - 1]] = [newImages[index - 1], newImages[index]];
+                  setImages(newImages);
+                } else if (direction === 'down' && index < images.length - 1) {
+                  const newImages = [...images];
+                  [newImages[index], newImages[index + 1]] = [newImages[index + 1], newImages[index]];
+                  setImages(newImages);
+                }
+              };
+
+              const downloadComic = async () => {
+                const comic = document.getElementById('comic-layout');
+                if (!comic) return;
+
+                // Check if html2canvas is available
+                if (typeof window.html2canvas === 'undefined') {
+                  alert('Loading screenshot library... Please try again in a moment.');
+                  // Load html2canvas dynamically
+                  const script = document.createElement('script');
+                  script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+                  document.head.appendChild(script);
+                  return;
+                }
+
+                try {
+                  const canvas = await window.html2canvas(comic, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    allowTaint: true
+                  });
+
+                  canvas.toBlob((blob) => {
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `comic-${Date.now()}.png`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                  }, 'image/png');
+                } catch (error) {
+                  console.error('Error downloading comic:', error);
+                  alert('Error downloading comic. Please try again.');
+                }
+              };
+
+              const getGridClass = () => {
+                if (layout === 'grid') return `grid gap-4`;
+                if (layout === 'vertical') return 'flex flex-col gap-4';
+                return 'grid grid-cols-2 gap-4';
+              };
+
+              const getGridStyle = () => {
+                if (layout === 'grid') {
+                  return { gridTemplateColumns: `repeat(${columns}, 1fr)` };
+                }
+                return {};
+              };
+
+              const getSpanClass = (img) => {
+                if (layout !== 'grid') return '';
+                const colSpan = Math.min(img.colSpan || 1, columns);
+                const rowSpan = img.rowSpan || 1;
+                return `col-span-${colSpan} row-span-${rowSpan}`;
+              };
+
+              const getCaptionStyles = (captionStyle) => {
+    const baseStyle = {
+      fontFamily: "'Bangers', 'Comic Sans MS', cursive",
+      letterSpacing: '0.5px',
+      textTransform: 'uppercase',
+      fontSize: '14px',
+      fontWeight: 'bold',
+      transition: 'all 0.2s ease'
+    };
+
+    switch(captionStyle) {
+      case 'speech':
+        return {
+          ...baseStyle,
+          background: 'white',
+          color: 'black',
+          border: '3px solid black',
+          borderRadius: '20px',
+          padding: '8px 16px',
+          boxShadow: '3px 3px 0px rgba(0,0,0,0.2)',
+          display: 'inline-block',
+          minWidth: '80px'
+        };
+      case 'shout':
+        return {
+          ...baseStyle,
+          background: '#ffeb3b', // Bright Yellow
+          color: 'black',
+          border: '4px solid #f44336', // Red border
+          borderRadius: '0px',
+          padding: '12px 20px',
+          fontSize: '18px',
+          boxShadow: '5px 5px 0px black',
+          display: 'inline-block',
+          transform: 'rotate(-2deg)', // Slight tilt
+          minWidth: '100px'
+        };
+      case 'thought':
+        return {
+          ...baseStyle,
+          background: 'white',
+          color: 'black',
+          border: '3px dashed #9e9e9e',
+          borderRadius: '50px',
+          padding: '12px 20px',
+          boxShadow: '4px 4px 0px rgba(0,0,0,0.1)',
+          display: 'inline-block'
+        };
+      case 'whisper':
+        return {
+          ...baseStyle,
+          background: 'rgba(255, 255, 255, 0.8)',
+          color: '#757575',
+          border: '1px dashed #bdbdbd',
+          borderRadius: '15px',
+          padding: '6px 12px',
+          fontSize: '11px',
+          display: 'inline-block',
+          fontStyle: 'italic'
+        };
+      case 'radio':
+        return {
+          ...baseStyle,
+          background: '#212121',
+          color: '#00ff00', // Neon Green
+          border: '2px solid #424242',
+          borderRadius: '4px',
+          padding: '8px 16px',
+          fontSize: '13px',
+          boxShadow: 'inset 0 0 5px #00ff00',
+          display: 'inline-block'
+        };
+      case 'narration':
+      default:
+        return {
+          ...baseStyle,
+          background: '#FFF9C4',
+          color: 'black',
+          border: '2px solid black',
+          borderRadius: '2px',
+          padding: '8px 16px',
+          boxShadow: '3px 3px 0px rgba(0,0,0,0.8)',
+          display: 'inline-block'
+        };
+    }
+  };
+
+              const getCaptionPositionStyles = (position) => {
+                const positions = {
+                  'top-left': { top: '12px', left: '12px', transform: 'none' },
+                  'top-center': { top: '12px', left: '50%', transform: 'translateX(-50%)' },
+                  'top-right': { top: '12px', right: '12px', left: 'auto', transform: 'none' },
+                  'middle-left': { top: '50%', left: '12px', transform: 'translateY(-50%)' },
+                  'middle-center': { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' },
+                  'middle-right': { top: '50%', right: '12px', left: 'auto', transform: 'translateY(-50%)' },
+                  'bottom-left': { bottom: '12px', left: '12px', top: 'auto', transform: 'none' },
+                  'bottom-center': { bottom: '12px', left: '50%', top: 'auto', transform: 'translateX(-50%)' },
+                  'bottom-right': { bottom: '12px', right: '12px', left: 'auto', top: 'auto', transform: 'none' }
+                };
+                return positions[position] || positions['bottom-center'];
+              };
+
+              return (
+                <div className="min-h-screen bg-gray-900 text-white p-8">
+                  <style>
+                    {`@import url('https://fonts.googleapis.com/css2?family=Bangers&display=swap');`}
+                  </style>
+                  <div className="max-w-7xl mx-auto">
+                    <h1 className="text-4xl font-bold mb-8 text-center text-purple-400">
+                      Comic Panel Layout Creator
+                    </h1>
+
+                    <div className="bg-gray-800 rounded-lg p-6 mb-8">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div>
+                          <label className="block text-sm font-medium mb-2">Upload Images</label>
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/*"
+                            onChange={handleImageUpload}
+                            className="w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-purple-600 file:text-white hover:file:bg-purple-700 cursor-pointer"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium mb-2">Layout Style</label>
+                          <select
+                            value={layout}
+                            onChange={(e) => setLayout(e.target.value)}
+                            className="w-full bg-gray-700 border border-gray-600 rounded px-4 py-2 text-white"
+                          >
+                            <option value="grid">Grid</option>
+                            <option value="vertical">Vertical Strip</option>
+                            <option value="manga">Manga Style</option>
+                          </select>
+                        </div>
+
+                        {layout === 'grid' && (
+                          <div>
+                            <label className="block text-sm font-medium mb-2">Columns</label>
+                            <input
+                              type="number"
+                              min="1"
+                              max="4"
+                              value={columns}
+                              onChange={(e) => setColumns(e.target.value)}
+                              className="w-full bg-gray-700 border border-gray-600 rounded px-4 py-2 text-white"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-sm text-gray-400">
+                        <p>📸 Upload your AI-generated anime images</p>
+                        <p>✏️ Add multiple captions and speech bubbles per panel</p>
+                        <p>🎨 Arrange panels in your preferred layout</p>
+                        <p>📐 Make panels span multiple columns/rows for dynamic layouts</p>
+                      </div>
+                    </div>
+
+                    {images.length > 0 && (
+                      <div className="mb-8">
+                        <div className="flex justify-between items-center mb-4">
+                          <h2 className="text-2xl font-bold text-purple-300">Your Comic</h2>
+                          <button
+                            onClick={downloadComic}
+                            className="bg-green-600 hover:bg-green-700 px-6 py-2 rounded font-medium"
+                          >
+                            💾 Save Comic
+                          </button>
+                        </div>
+
+                        <div id="comic-layout" className="bg-white p-8 rounded-lg">
+                          <div className={getGridClass()} style={getGridStyle()}>
+                            {images.map((img, index) => {
+                              const colSpan = Math.min(img.colSpan || 1, columns);
+                              const rowSpan = img.rowSpan || 1;
+                              return (
+                                <div
+                                  key={img.id}
+                                  className="relative bg-black border-4 border-black rounded overflow-hidden"
+                                  style={{ 
+                                    minHeight: '200px',
+                                    gridColumn: layout === 'grid' ? `span ${colSpan}` : 'auto',
+                                    gridRow: layout === 'grid' ? `span ${rowSpan}` : 'auto'
+                                  }}
+                                >
+                                  <img
+                                    src={img.url}
+                                    alt={`Panel ${index + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  {img.captions && img.captions.map(caption => (
+                                    caption.text && (
+                                      <div 
+                                        key={caption.id}
+                                        className="absolute max-w-xs z-10"
+                                        style={{
+                                          ...getCaptionPositionStyles(caption.position || 'bottom-center')
+                                        }}
+                                      >
+                                        <div style={getCaptionStyles(caption.style)}>
+                                          {caption.text}
+                                        </div>
+                                      </div>
+                                    )
+                                  ))}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {images.length > 0 && (
+                      <div className="bg-gray-800 rounded-lg p-6">
+                        <h3 className="text-xl font-bold mb-4 text-purple-300">Panel Controls</h3>
+                        <div className="space-y-4">
+                          {images.map((img, index) => (
+                            <div key={img.id} className="bg-gray-700 rounded p-4">
+                              <div className="flex items-center gap-4 mb-3">
+                                <img src={img.url} alt={`Thumbnail ${index + 1}`} className="w-20 h-20 object-cover rounded" />
+
+                                <div className="flex-1">
+                                  <div className="flex items-center justify-between mb-2">
+                                    <label className="block text-sm font-medium">Panel {index + 1} Captions</label>
+                                    <button
+                                      onClick={() => addCaption(img.id)}
+                                      className="bg-purple-600 hover:bg-purple-700 px-3 py-1 rounded text-sm"
+                                    >
+                                      ➕ Add Caption
+                                    </button>
+                                  </div>
+
+                                  <div className="space-y-3">
+                                    {img.captions && img.captions.map((caption, capIndex) => {
+                                      const availablePositions = getAvailablePositions(img.id, caption.id);
+                                      return (
+                                        <div key={caption.id} className="bg-gray-600 rounded p-3">
+                                          <div className="flex items-center gap-2 mb-2">
+                                            <span className="text-xs text-gray-300">Caption {capIndex + 1}</span>
+                                            {img.captions.length > 1 && (
+                                              <button
+                                                onClick={() => removeCaption(img.id, caption.id)}
+                                                className="ml-auto bg-red-600 hover:bg-red-700 px-2 py-1 rounded text-xs"
+                                              >
+                                                ✕
+                                              </button>
+                                            )}
+                                          </div>
+                                          <input
+                                            type="text"
+                                            value={caption.text}
+                                            onChange={(e) => updateCaption(img.id, caption.id, 'text', e.target.value)}
+                                            placeholder="Add caption or dialogue..."
+                                            className="w-full bg-gray-700 border border-gray-500 rounded px-3 py-2 text-white mb-2 text-sm"
+                                          />
+                                          <div className="grid grid-cols-2 gap-2">
+                                            <select
+  value={caption.style}
+  onChange={(e) => updateCaption(img.id, caption.id, 'style', e.target.value)}
+  className="bg-gray-700 border border-gray-500 rounded px-3 py-2 text-white text-xs"
+>
+  <option value="narration">📝 Narration Box</option>
+  <option value="speech">💬 Standard Speech</option>
+  <option value="shout">💥 SHOUT / ACTION</option>
+  <option value="thought">💭 Thought Cloud</option>
+  <option value="whisper">💨 Whisper / Quiet</option>
+  <option value="radio">📻 Radio / Digital</option>
+</select>
+                                            <select
+                                              value={caption.position}
+                                              onChange={(e) => updateCaption(img.id, caption.id, 'position', e.target.value)}
+                                              className="bg-gray-700 border border-gray-500 rounded px-3 py-2 text-white text-xs"
+                                            >
+                                              {availablePositions.map(pos => {
+                                                const labels = {
+                                                  'top-left': '↖️ Top Left',
+                                                  'top-center': '⬆️ Top Center',
+                                                  'top-right': '↗️ Top Right',
+                                                  'middle-left': '⬅️ Middle Left',
+                                                  'middle-center': '⏺️ Center',
+                                                  'middle-right': '➡️ Middle Right',
+                                                  'bottom-left': '↙️ Bottom Left',
+                                                  'bottom-center': '⬇️ Bottom Center',
+                                                  'bottom-right': '↘️ Bottom Right'
+                                                };
+                                                return <option key={pos} value={pos}>{labels[pos]}</option>;
+                                              })}
+                                              {!availablePositions.includes(caption.position) && (
+                                                <option value={caption.position}>
+                                                  {caption.position.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
+                                                </option>
+                                              )}
+                                            </select>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => moveImage(img.id, 'up')}
+                                    disabled={index === 0}
+                                    className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed px-3 py-2 rounded"
+                                  >
+                                    ↑
+                                  </button>
+                                  <button
+                                    onClick={() => moveImage(img.id, 'down')}
+                                    disabled={index === images.length - 1}
+                                    className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed px-3 py-2 rounded"
+                                  >
+                                    ↓
+                                  </button>
+                                  <button
+                                    onClick={() => removeImage(img.id)}
+                                    className="bg-red-600 hover:bg-red-700 px-3 py-2 rounded"
+                                  >
+                                    🗑️
+                                  </button>
+                                </div>
+                              </div>
+
+                              {layout === 'grid' && (
+                                <div className="flex gap-4 ml-24">
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-sm font-medium">Width:</label>
+                                    <select
+                                      value={img.colSpan || 1}
+                                      onChange={(e) => updateSpan(img.id, 'colSpan', e.target.value)}
+                                      className="bg-gray-600 border border-gray-500 rounded px-2 py-1 text-white text-sm"
+                                    >
+                                      {[...Array(parseInt(columns))].map((_, i) => (
+                                        <option key={i + 1} value={i + 1}>{i + 1} col{i > 0 ? 's' : ''}</option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-sm font-medium">Height:</label>
+                                    <select
+                                      value={img.rowSpan || 1}
+                                      onChange={(e) => updateSpan(img.id, 'rowSpan', e.target.value)}
+                                      className="bg-gray-600 border border-gray-500 rounded px-2 py-1 text-white text-sm"
+                                    >
+                                      <option value="1">1 row</option>
+                                      <option value="2">2 rows</option>
+                                      <option value="3">3 rows</option>
+                                    </select>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {images.length === 0 && (
+                      <div className="text-center py-16 bg-gray-800 rounded-lg">
+                        <p className="text-2xl text-gray-400 mb-4">📚 No images uploaded yet</p>
+                        <p className="text-gray-500">Upload your AI-generated anime images to start creating your comic!</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+            ReactDOM.render(<App />, document.getElementById('artifact_react'));
+        } catch(error) {
+            displayError('An error occurred while loading the application.');
+        }
+        window.addEventListener('error', function(event) {
+            displayError(event.message, event.error?.stack);
+        });
+        function displayError(message, stackInfo) {
+            const errorContainer = document.getElementById('error-container');
+            const errorMessage = document.createElement('div');
+            errorMessage.textContent = message;
+            errorContainer.appendChild(errorMessage);
+            if(stackInfo) {
+                const stackErrorMessage = document.createElement('pre');
+                stackErrorMessage.textContent = stackInfo.substring(0, 130);
+                errorContainer.appendChild(stackErrorMessage);
+            }
+            errorContainer.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
